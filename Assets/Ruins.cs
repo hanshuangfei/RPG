@@ -64,7 +64,6 @@ public partial class Duel
     {
         Transform claw,warning;
         public bool beast,slam;
-        int attacks;
         public void Beast(Transform parent,float z)
         {
             beast=true; hp=180;

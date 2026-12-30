@@ -13,12 +13,12 @@ public partial class Duel
         Vector3[] positions;
         float idleTime,transition,blockTime;
         int lastStart=-1;
-        Transform leftThigh,rightThigh,spine;
-        float lateral,forwardLean,fadeSeconds;
+        Transform leftThigh,rightThigh,spine,rightFist,leftFist;
+        float fadeSeconds;
 
         public void Dress()
         {
-            string path=beast?"Forged/AshTitan":"Forged/DawnKnight";
+            string path=beast?"Forged/"+trials[tier].model:"Forged/DawnKnight";
             var prefab=Resources.Load<GameObject>(path);
             if(!prefab)return;
             foreach(var clip in Resources.LoadAll<AnimationClip>(path))
@@ -30,13 +30,15 @@ public partial class Duel
             var mesh=skin.GetComponentInChildren<SkinnedMeshRenderer>();
             if(!mesh){Destroy(skin);skin=null;return;}
             mesh.updateWhenOffscreen=true;
-            ApplySurfaces(mesh);
+            if(beast)GuardianSkin(mesh);else ApplySurfaces(mesh);
             joints=skin.GetComponentsInChildren<Transform>();
             foreach(var bone in joints)
             {
                 if(bone.name=="leftHip")leftThigh=bone;
                 if(bone.name=="rightHip")rightThigh=bone;
                 if(bone.name=="torso")spine=bone;
+                if(bone.name=="mainArm")rightFist=bone;
+                if(bone.name=="secondClaw")leftFist=bone;
                 if(bone.name=="cape")cloak=bone;
                 if(bone.name=="hem")hem=bone;
                 if(bone.name=="helmet")helm=bone;
@@ -47,6 +49,7 @@ public partial class Duel
             if(blade)
                 foreach(var j in joints)if(j.name=="BladeTip"){blade.transform.SetParent(j,false);blade.transform.localPosition=Vector3.zero;blade.Clear();break;}
             SamplePose(0,0,0);
+            PrepareGait();
         }
         public void SamplePose(float dt,float speed,float phase)
         {
@@ -65,18 +68,23 @@ public partial class Duel
             if(stun>0){
                 first=beast?169:146;last=first+10;t=1-stun/(beast?.17f:.22f);
             }else if(rushing && swing>0){
-                first=61;last=85;t=Repeat(stride/(2*PI),1);
+                if(phase<Contact){first=0;last=60;t=Repeat(idleTime*.5f,1);}
+                else {first=61;last=85;t=Repeat(stride/(2*PI),1);}
             }else if(hunt!=null && hunt.down>0){
                 first=169;last=179;t=.5f;
             }else if(swing>0){
-                float contact=beast?.52f:chain==3?.46f:.39f;
+                float contact=Contact;
                 float key=beast?(slam?26f/50:16f/31):chain==3?8f/18:5f/12;
-                t=phase<contact ? key*phase/contact : Lerp(key,1,(phase-contact)/(1-contact));
+                t=BeastBrain.Sample(phase,contact,key,beast&&slam);
                 if(beast){first=slam?118:86;last=slam?168:117;}
                 else{first=chain==3?106:chain==2?93:80;last=first+(chain==3?18:12);}
-            }else if(dodge>0){first=135;last=145;t=1-dodge/.32f;}
+            }else if(dodge>0){
+                first=135;last=145;
+                float progress=Clamp01(1-dodge/.32f);
+                t=progress*(1.45f-.45f*progress);
+            }
             else if(guard){first=125;last=134;t=blockTime;}
-            else if(speed>.01f){first=61;last=beast?85:79;t=Repeat(stride/(2*PI),1);}
+            else if(beast&&speed>.01f){first=61;last=85;t=Repeat(stride/(2*PI),1);}
             if(first!=lastStart)
             {
                 fadeSeconds=stun>0?.045f:dodge>0?.064f:swing>0?.078f:guard?.09f:.145f;
@@ -84,24 +92,14 @@ public partial class Duel
                 for(int i=0;i<joints.Length;i++){previous[i]=joints[i].localRotation;positions[i]=joints[i].localPosition;}
             }
             motion.SampleAnimation(skin,Lerp(first,last,t)*motion.length/(beast?179:156));
-            if(!beast)
-            {
-                var local=root.InverseTransformDirection(locomotion);
-                float damping=1-Exp(-16*dt);
-                lateral=Lerp(lateral,Clamp(local.x,-1,1),damping);
-                forwardLean=Lerp(forwardLean,Clamp(local.z-1,0,.55f),damping);
-                if(Ready && spine && leftThigh && rightThigh)
-                {
-                    var sway=Quaternion.AngleAxis(-9*lateral,root.forward)*Quaternion.AngleAxis(15*forwardLean,root.right);
-                    spine.rotation=sway*spine.rotation;
-                    float step=Sin(stride);
-                    float sideStep=lateral*step*29;
-                    float correction=step*(guard?Clamp(local.z,-1,1)*25:-Abs(lateral)*29);
-                    var shift=Quaternion.AngleAxis(sideStep,root.forward)*Quaternion.AngleAxis(correction,root.right);
-                    leftThigh.rotation=Quaternion.Inverse(shift)*leftThigh.rotation;
-                    rightThigh.rotation=shift*rightThigh.rotation;
-                }
+            if(FollowUp && swing>0 && rightFist && leftFist){
+                // Both claw bones use parallel rest axes. Reflect rotation about the sagittal plane.
+                Quaternion Mirror(Quaternion q)=>new Quaternion(q.x,-q.y,-q.z,q.w);
+                var rightPose=rightFist.localRotation;
+                rightFist.localRotation=Mirror(leftFist.localRotation);
+                leftFist.localRotation=Mirror(rightPose);
             }
+            if(!beast)TravelPose(dt);
             transition=Max(0,transition-dt/fadeSeconds);
             float weight=SmoothStep(0,1,transition);
             if(transition>0)
@@ -112,6 +110,7 @@ public partial class Duel
                 j.localPosition=Vector3.Lerp(j.localPosition,positions[i],weight);
             }
             SecondaryMotion(dt,speed);
+            AttackPose(phase);
         }
     }
 }

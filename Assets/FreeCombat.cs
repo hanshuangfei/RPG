@@ -80,8 +80,8 @@ public partial class Duel
         }
         void Walk(Vector3 input,float dt)
         {
-            float speed=guard?1.85f:sprint?6.45f:4.35f;
-            if(beast)velocity=input*4.3f;
+            float speed=guard?1.85f:walking?1.65f:sprint?6.45f:4.35f;
+            if(beast)velocity=Vector3.MoveTowards(velocity,input*4.3f,dt*26);
             else velocity=Vector3.MoveTowards(velocity,input*speed,dt*(input.sqrMagnitude<.01f?54:44));
             var before=root.position;
             Move(velocity*dt);

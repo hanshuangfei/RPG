@@ -106,5 +106,7 @@ public partial class Duel
         foreach(var mat in courtMaterials.Values)Destroy(mat);
         if(hudFont)Destroy(hudFont);
         if(chart)Destroy(chart);
+        if(seal)Destroy(seal);
+        if(inkWash)Destroy(inkWash);
     }
 }

@@ -4,7 +4,10 @@ using UnityEngine;
 public sealed class ForgeImport : AssetPostprocessor
 {
     bool Character => assetPath=="Assets/Resources/Forged/DawnKnight.fbx" ||
-                      assetPath=="Assets/Resources/Forged/AshTitan.fbx";
+                      assetPath=="Assets/Resources/Forged/AshTitan.fbx" ||
+                      assetPath=="Assets/Resources/Forged/Thornhart.fbx" ||
+                      assetPath=="Assets/Resources/Forged/RimeEye.fbx" ||
+                      assetPath=="Assets/Resources/Forged/SolarRoc.fbx";
     void OnPreprocessTexture()
     {
         if(!assetPath.StartsWith("Assets/Resources/Forged/"))return;

@@ -44,7 +44,6 @@ public partial class Duel
             if(waypoint<grid.path.Count)
             {
                 var dir=(Point(grid.path[waypoint])-p).normalized;
-                if(b.Ready)b.root.forward=dir;
                 return dir*.69f;
             }
         }

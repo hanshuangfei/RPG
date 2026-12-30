@@ -9,8 +9,8 @@ public partial class Duel
     {
         public HuntRules hunt;
         public Quarry selected=Quarry.Legs,aim;
-        public bool rushing,requestRush;
-        public float rushWait=1,noticeTime;
+        public bool rushing;
+        public float noticeTime;
         public string notice,lastCut;
         public Vector3 point;
         public bool fracture;
@@ -38,7 +38,7 @@ public partial class Duel
         }
         public void BeginHunt()
         {
-            hunt=new HuntRules();hp=HuntRules.Health;
+            hunt=new HuntRules();hp=trials[tier].health;
             if(skin){restPosition=skin.transform.localPosition;restRotation=skin.transform.localRotation;}
             void Zone(int index,string bone,Transform fallback,Vector3 center,float radius)
             {
@@ -64,7 +64,7 @@ public partial class Duel
         }
         public void HuntInput(float dt)
         {
-            hunt.Advance(dt);rushWait-=dt;noticeTime-=dt;
+            hunt.Advance(dt);noticeTime-=dt;
             if(Input.GetKeyDown(KeyCode.Q))selected=(Quarry)(((int)selected+4)%5);
             if(Input.GetKeyDown(KeyCode.E))selected=(Quarry)(((int)selected+1)%5);
             for(int i=0;i<5;i++)if(Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i)))selected=(Quarry)i;
@@ -95,7 +95,7 @@ public partial class Duel
                 notice=partNames[(int)part]+"破坏  ·  "+rewards[(int)part];noticeTime=1.65f;
                 if(part==Quarry.Legs || (part==Quarry.Horns && rushing))
                 {
-                    swing=buffer=0;push=Vector3.zero;rushing=requestRush=false;
+                    swing=buffer=0;push=Vector3.zero;rushing=slam=false;
                     lane.gameObject.SetActive(false);warning.gameObject.SetActive(false);
                     stun=Max(stun,.26f);
                 }
@@ -126,7 +126,9 @@ public partial class Duel
         bool expanded=partTime>0 || map;
         if(expanded)
         {
-        RectFill(x,70,209,227,ink,.83f);
+        Wash(x-38,34,284,302,1);
+        RectFill(x,70,209,227,ink,.64f);
+        RectFill(x+12,106,185,1,sand,.6f);
         Type(x+104,91,"部位选择    Q / E",16,sand);
         int index=(int)b.selected;
         for(int i=0;i<5;i++)
@@ -149,7 +151,7 @@ public partial class Duel
         {
             int i=(int)b.selected;
             int current=hunt.remaining[i];
-            RectFill(x,69,209,48,ink,.72f);
+            Wash(x-37,58,282,67);
             Jewel(x+13,87,7,current==0?aqua:sand);
             Type(x+30,87,partNames[i]+"   "+(current==0?"已破":current+" / "+HuntRules.MaxDurability[i]),15,ivory,TextAnchor.MiddleLeft);
             Type(x+197,87,"Q / E",13,sand,TextAnchor.MiddleRight);
@@ -178,7 +180,7 @@ public partial class Duel
         if(expanded || hunt.Open || armored)
         {
             float y=expanded?299:118;
-            RectFill(x,y,209,35,ink,.76f);
+            Wash(x-36,y-5,281,45);
             Type(x+104,y+17,status,14,hunt.Open?aqua:tint);
         }
         if(b.noticeTime>0)Type(w/2,h-105,b.notice,19,sand);

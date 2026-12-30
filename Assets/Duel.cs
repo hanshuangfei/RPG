@@ -54,6 +54,7 @@ public partial class Duel : MonoBehaviour
             {
                 swing=0;
             }
+            if(beast&&!Ready)buffer=0;
             if(!beast)Steer(enemy,input,block,dt);
             guard=false;
             if(Ready)
@@ -69,10 +70,13 @@ public partial class Duel : MonoBehaviour
                     countering=riposte>0;
                     chain=countering?3:reset>0?chain%3+1:1;
                     riposte=0;velocity=Vector3.zero;
-                    rushing=beast && requestRush;
-                    slam=beast && !rushing && ++attacks%2==0;
-                    if(!beast)aim=enemy.selected;
-                    duration=swing=beast ? (rushing?1.68f:slam?1.68f:hunt.ClawDuration) : chain==3?.61f:.4f;
+                    if(beast){
+                        brain.Commit(pending);
+                        rushing=pending==BeastMove.Charge;
+                        slam=pending==BeastMove.Crush;
+                        landed=false;
+                    }else aim=enemy.selected;
+                    duration=swing=beast?BeastBrain.Duration(pending,Enraged,hunt.ClawDuration):chain==3?.61f:.4f;
                     reset=duration+.42f; buffer=0; hit=false;
                 }
                 else
@@ -99,22 +103,29 @@ public partial class Duel : MonoBehaviour
                         Face(toward,dt,920);
                     else Face(input,dt,920);
                 }
+                if(beast&&!rushing&&!slam&&phase<.21f)
+                    Face(enemy.root.position-root.position,dt,108);
                 if(!rushing && !slam && phase>(beast?.3f:.12f) && phase<(beast?.53f:.42f))
                     Move(root.forward*Min(dt*(beast?3:5),Max(0,Vector3.Distance(root.position,enemy.root.position)-1.58f)));
+                float priorPhase=phase;
                 swing-=dt;
                 phase=1-Clamp01(swing/duration);
-                if(rushing && phase>=.52f && phase<.83f && !hit)
+                bool charging=rushing && phase>=Contact && priorPhase<BeastBrain.ChargeEnd;
+                if(charging && !hit)
                 {
-                    Move(root.forward*dt*11);
-                    stride+=dt*18;
+                    var before=root.position;
+                    Move(root.forward*BeastBrain.ChargeStep(priorPhase,phase,duration));
+                    stride+=Vector3.Distance(root.position,before)*2.8f;
+                    if(enemy.dodge>0 && (Vector3.Distance(root.position,enemy.evadeStart)<1.92f ||
+                        Vector3.Distance(root.position,enemy.root.position)<1.92f))EvadeCheck(enemy);
                 }
-                bool contact=rushing ? phase>=.52f && phase<.83f && Vector3.Distance(root.position,enemy.root.position)<1.92f
-                    : phase>=(beast?.52f:chain==3?.46f:.39f);
+                bool contact=rushing ? charging && Vector3.Distance(root.position,enemy.root.position)<1.92f
+                    : phase>=Contact;
                 if(!hit && contact)
                 {
                     hit=true;
                     if(slam)hunt.exposure=2.35f;
-                    if(beast)EvadeCheck(enemy);
+                    if(beast&&!rushing)EvadeCheck(enemy);
                     var gap=enemy.root.position-root.position;
                     int next=DuelRules.Resolve(enemy.hp,gap.magnitude,Vector3.Dot(root.forward,gap.normalized),enemy.dodge>0,enemy.guard && Vector3.Dot(enemy.root.forward,-gap.normalized)>.1f,chain,slam);
                     if(next!=enemy.hp && Corridor(root.position,enemy.root.position,.88f))
@@ -123,6 +134,7 @@ public partial class Duel : MonoBehaviour
                         if(!beast)next=enemy.PartHit(aim,root.position,enemy.hp-next);
                         else if(rushing)next=Max(0,enemy.hp-(enemy.guard?7:23));
                         else next=Max(0,enemy.hp-hunt.Incoming(enemy.hp-next,slam));
+                        if(beast)landed=true;
                         enemy.hp=next;
                         enemy.push=enemy.beast && (enemy.swing>0 || enemy.hunt.down>0) ? Vector3.zero : gap.normalized*(enemy.guard?3:enemy.beast && chain!=3?3.5f:9);
                         if(enemy.hp==0) enemy.Collapse();
@@ -131,6 +143,10 @@ public partial class Duel : MonoBehaviour
                             enemy.stun=Max(enemy.stun,enemy.beast?.17f:.22f); enemy.swing=0; enemy.buffer=0;
                         }
                     }
+                }
+                if(beast&&swing<=0){
+                    brain.Recovered(Enraged,!landed,!hunt.Broken(Quarry.Horns));
+                    rushing=slam=false;
                 }
             }
             SamplePose(dt,locomotion.magnitude,phase);
@@ -141,7 +157,7 @@ public partial class Duel : MonoBehaviour
     }
     Fighter a,b;
     Camera cam;
-    float think,clock;
+    float clock;
     bool ended=>a.hp<=0 || b.hp<=0;
     void Awake()
     {
@@ -167,11 +183,12 @@ public partial class Duel : MonoBehaviour
     void Restart()
     {
         if(a!=null){Destroy(a.root.gameObject);Destroy(b.root.gameObject);}
-        a=new Fighter(transform,false,-3); b=new Fighter(transform,true,4);
+        a=new Fighter(transform,false,-3); b=new Fighter(transform,true,4){tier=stage,brain=new BeastBrain(stage)};
+        clearTime=0;TrialLighting();
         b.root.rotation=Quaternion.Euler(0,180,0);
         a.Dress(); b.Dress(); b.BeginHunt();
         DetailBlade(); partTime=3.5f; playerGhost=a.hp; bossGhost=b.hp;
-        locked=false;freePitch=17;help=false;think=.8f; clock=0; Follow(true);
+        locked=false;freePitch=17;help=false;clock=0; Follow(true);
         limit=ArenaGrid.Count; paused=false; freeze=shake=life=0;
         foreach(var spark in sparks)spark.gameObject.SetActive(false);
         Plan();
@@ -182,8 +199,8 @@ public partial class Duel : MonoBehaviour
         if(!ended && !help && Input.GetKeyDown(KeyCode.P)){paused=!paused;limit=ArenaGrid.Count;Plan();}
         Controls();
         if(help)return;
+        if(ended){FinishTrial();return;}
         if(Input.GetKeyDown(KeyCode.R)){Restart();return;}
-        if(ended)return;
         if(Input.GetKeyDown(KeyCode.N)){mode=(mode+1)%3;Plan();}
         if(Input.GetKeyDown(KeyCode.M)){map=!map;Plan();}
         if(paused && mode!=2 && (Input.GetKeyDown(KeyCode.RightArrow)||Input.GetKeyDown(KeyCode.LeftArrow)))
@@ -196,6 +213,7 @@ public partial class Duel : MonoBehaviour
         if(paused && Input.GetKeyDown(KeyCode.End)){limit=ArenaGrid.Count;Plan();}
         if(paused)return;
         a.targeting=locked;
+        a.walking=Input.GetKey(KeyCode.LeftControl)||Input.GetKey(KeyCode.RightControl);
         a.sprint=Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift);
         var move=ReadMove((b.root.position-a.root.position).normalized);
         if(freeze>0){
@@ -205,7 +223,7 @@ public partial class Duel : MonoBehaviour
             return;
         }
         float dt=Min(.04f,Time.deltaTime);
-        clock+=dt; think-=dt;
+        clock+=dt;
         var lastPart=b.selected;
         b.HuntInput(dt);
         if(lastPart!=b.selected)partTime=2.25f;
@@ -213,17 +231,7 @@ public partial class Duel : MonoBehaviour
         float dist=gap.magnitude;
         var f=dist>.001f?gap.normalized:a.root.forward;
         var side=Vector3.Cross(Vector3.up,f);
-        if(b.Ready)b.root.forward=Vector3.RotateTowards(b.root.forward,-f,dt*2.25f,0);
-        bool aligned=Vector3.Dot(b.root.forward,-f)>.87f;
-        b.requestRush=b.rushWait<=0 && b.hunt.CanRush(dist) && Corridor(a.root.position,b.root.position,1.55f);
-        bool strike=b.Ready && think<=0 && aligned && (dist<2.38f || b.requestRush) && Corridor(a.root.position,b.root.position,.9f);
-        
-        if(strike)
-        {
-            think=Random.Range(2.05f,2.45f);
-            if(b.requestRush){b.root.forward=-f;b.rushWait=7;}
-        }
-        var ai=strike?Vector3.zero:Navigate(dt,f,dist,side);
+        var ai=Decide(dt,f,dist,side,out bool strike);
         int beforeA=a.hp,beforeB=b.hp;
         
         a.Tick(b,move,!skipClick && Input.GetMouseButtonDown(0),Input.GetMouseButton(1),Input.GetKeyDown(KeyCode.Space),dt);

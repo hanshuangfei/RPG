@@ -33,6 +33,7 @@ public partial class Duel
     }
     void Strike(Fighter target,int lost)
     {
+        if(target==b)b.HitLight();
         damage=lost;hurt=target==a;blocked=target.guard;
         life=.62f;freeze=blocked?.028f:lost>=25?.085f:.052f;shake=freeze*1.6f;
         impact=target.root.position+Vector3.up*1.36f+(hurt?1:-1)*a.root.forward*.46f;
@@ -57,6 +58,7 @@ public partial class Duel
         }
         if(paused || help)return;
         float dt=Time.unscaledDeltaTime;
+        b.UpdateLight(dt,clearTime);
         life-=dt;shake=Max(0,shake-dt*.64f);
         if(!overview && !ended && shake>0)cam.transform.localRotation*=Quaternion.Euler(Sin(Time.unscaledTime*110)*shake*8,0,0);
         for(int i=0;i<sparks.Length;i++)
